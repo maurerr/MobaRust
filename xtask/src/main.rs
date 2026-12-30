@@ -1382,7 +1382,14 @@ fn check_rust() -> Result<(), String> {
     test_sftp_dependency()?;
     run_sanitized_test(
         "cargo",
-        ["test", "--locked", "--workspace", "--", "--show-output"],
+        [
+            "test",
+            "--locked",
+            "--workspace",
+            "--no-fail-fast",
+            "--",
+            "--show-output",
+        ],
         None,
     )?;
     run(

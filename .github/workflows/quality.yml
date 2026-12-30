@@ -64,6 +64,9 @@ jobs:
         run: node --test tools/release-assets.test.mjs
       - name: Rust workspace checks and native fixtures
         run: cargo xtask check-rust
+      - name: Clippy, also after a failed test (temporary)
+        if: always()
+        run: cargo clippy --locked --workspace --all-targets --no-deps --keep-going -- -D warnings
 
   # The real app in the real web view: only there does Chromium's own behavior show.
   windows-ui:
