@@ -1,0 +1,54 @@
+name: Build Windows (main)
+
+# Fork-only: compile upstream main for Windows x64 and upload the
+# installer + portable ZIP as an artifact. Mirrors the windows-x64
+# job of .github/workflows/release.yml; never creates a release.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6.1.0
+        with:
+          version: '10.15.0'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            tools/vnc-helper -> target
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop
+      - name: Check release asset validation
+        run: node --test tools/release-assets.test.mjs
+      - name: Frontend checks
+        working-directory: apps/desktop
+        run: pnpm check && pnpm lint && pnpm test:unit
+      - name: Generate native bundle icons
+        working-directory: apps/desktop
+        run: pnpm tauri icon src-tauri/icons/icon.png
+      - name: Build installers
+        working-directory: apps/desktop
+        run: pnpm tauri build --bundles nsis --config src-tauri/tauri.release.conf.json -- --locked
+      - name: Check binary startup
+        shell: bash
+        run: target/release/mobarust.exe --version
+      - name: Collect installers and checksums
+        run: node tools/release-assets.mjs collect windows-x64
+      - uses: actions/upload-artifact@v6
+        with:
+          name: installers-windows-x64
+          path: target/release-assets/*
+          if-no-files-found: error
