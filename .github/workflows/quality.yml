@@ -9,45 +9,16 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - run: python3 tools/probe/pty_probe.py
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq openssh-server xauth zsh fish >/dev/null
           sudo mkdir -p /run/sshd
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Compression numbers from the test and from sshd
-        run: |
-          perl -0pi -e 's/LogLevel ERROR\\n\{extra\}/LogLevel DEBUG1\\n{extra}/' crates/mobarust-ssh/tests/local_sshd.rs
-          perl -0pi -e 's/(\n\s*)(sizes\.push\(bytes)/$1eprintln!("SIZE compression={compression} {}", bytes.load(std::sync::atomic::Ordering::Relaxed));$1$2/; s/(while let Ok\(length \@ 1\.\.\) = from_server\.read\(&mut buffer\)\.await \{)/$1 eprintln!("READ {length}");/' crates/mobarust-ssh/tests/local_sshd.rs
-          git diff --stat
-          for i in 1 2 3 4 5; do
-            cargo test -q -p mobarust-ssh --test local_sshd old_devices -- --nocapture > log 2>&1 || true
-            echo "== try $i"
-            awk '/^READ/{n++; if($2<200)s++} /^SIZE/{print $0, "reads", n, "below 200 bytes", s+0; n=0; s=0} /compress (outgoing|incoming)/{print} /must shrink/{print}' log | grep -v "raw data 0"
-          done
-  macos:
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
       - run: |
-          dscl . -read /Users/$USER UserShell
-          mkdir -p lab/home
-          for a in "$(dscl . -read /Users/$USER UserShell | cut -d' ' -f2)" "/bin/bash en_US.UTF-8" "/bin/bash C.UTF-8" "/bin/zsh"; do echo "## $a"; python3 -I tools/probe/bashlab.py $PWD/lab $a; done
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v5
-      - run: |
-          git config --show-origin --get core.autocrlf || echo unset
-          git ls-files --eol vendor/russh/src/keys/format/mod.rs crates/mobarust-ssh/src/*.sh LICENSE
-          sha256sum vendor/russh/src/keys/format/mod.rs
-          git show :vendor/russh/src/keys/format/mod.rs | sha256sum
+          python3 tools/probe/patch.py
+          cargo test -q -p mobarust-ssh --test local_sshd old_devices -- --nocapture > log 2>&1 || true
+          grep -nE "^SIZE|^READ|compress|kex: |must shrink" log | tail -260
